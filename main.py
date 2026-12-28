@@ -9,11 +9,13 @@ from fastapi.responses import PlainTextResponse, Response
 
 from db.player import PlayerRepository
 from games.d20blackjack import D20BlackjackCommandHandler, D20Blackjack
-from leaderboard import LeaderboardCommandHandler
+from leaderboards.roro.leaderboard import RoroLeaderboardCommandHandler
+from leaderboards.src.leaderboard import SrcLeaderboardCommandHandler
 from source_verify import NightbotVerifier
 
 load_dotenv()
 DISABLE_CHANNEL_CHECK = os.getenv("DISABLE_CHANNEL_CHECK", "false").lower() == "true"
+MASTERS = os.getenv("MASTERS", "totorewa").split(",")
 
 logging.basicConfig(level=logging.INFO)
 logging.info(f"DISABLE_CHANNEL_CHECK: {DISABLE_CHANNEL_CHECK}")
@@ -121,14 +123,14 @@ def is_channel_whitelisted(twitch_channel: str) -> bool:
 nightbot_verifier = NightbotVerifier()
 
 player_repo = PlayerRepository()
-leaderboard = LeaderboardCommandHandler()
+roro_lb = RoroLeaderboardCommandHandler()
+src_lb = SrcLeaderboardCommandHandler()
 d20blackjack = D20BlackjackCommandHandler(player_repo)
 app = FastAPI(title="Roro Chat API", version="0.2.0")
 app.add_exception_handler(HTTPException, http_exception_handler)
 
 
 @app.get("/api/nightbot/leaderboard", response_class=PlainTextResponse)
-@app.get("/api/nightbot/roro", response_class=PlainTextResponse) # For remapping to other commands
 @app.get("/api/twitch/aalb", response_class=PlainTextResponse)  # Legacy
 async def nightbot_leaderboard(request: Request, search: str = None, cat: str = "aa", cmd: str = None,
                                channel: str = None,
@@ -136,7 +138,39 @@ async def nightbot_leaderboard(request: Request, search: str = None, cat: str = 
     if not nightbot_verifier.verify(request):
         raise HTTPException(status_code=401, detail="")
     twitch_user, _, _ = get_nightbot_user(request)
+    if cat == "any":
+        args = search.strip()
+        if twitch_user in MASTERS and args == "sync":
+            import asyncio
+            asyncio.create_task(src_lb.sync())
+            return ""
+        args = args.split(" ") if args else []
+        return await src_lb.handle(channel=channel or twitch_channel, category="any", args=args)
     return await _query_leaderboard(search, cat, cmd, channel, twitch_channel, twitch_user)
+
+@app.get("/api/nightbot/roro", response_class=PlainTextResponse) # For remapping to other commands
+async def nightbot_roro(request: Request, args: str = None, cmd: str = None,
+                               channel: str = None,
+                               twitch_channel: str = Depends(validate_nightbot_channel)):
+    if not nightbot_verifier.verify(request):
+        raise HTTPException(status_code=401, detail="")
+    twitch_user, _, _ = get_nightbot_user(request)
+    return await _query_leaderboard(args, "aa", cmd, channel, twitch_channel, twitch_user)
+
+@app.get("/api/nightbot/roro2", response_class=PlainTextResponse) # For remapping to other commands
+async def nightbot_roro2(request: Request, args: str = None, cmd: str = None,
+                               channel: str = None,
+                               twitch_channel: str = Depends(validate_nightbot_channel)):
+    if not nightbot_verifier.verify(request):
+        raise HTTPException(status_code=401, detail="")
+    twitch_user, _, _ = get_nightbot_user(request)
+    args = (args or "").strip().lower()
+    if twitch_user in MASTERS and args == "sync":
+        import asyncio
+        asyncio.create_task(src_lb.sync())
+        return ""
+    args = args.split(" ") if args else []
+    return await src_lb.handle(channel=channel or twitch_channel, category="any", args=args)
 
 
 @app.get("/api/fossabot/leaderboard", response_class=PlainTextResponse)
@@ -147,7 +181,6 @@ async def fossabot_leaderboard(search: str = None, cat: str = "aa", cmd: str = N
     # return await _query_leaderboard(search, cat, cmd, channel, twitch_channel, twitch_user)
 
 @app.get("/api/nightbot/d20blackjack", response_class=PlainTextResponse)
-@app.get("/api/nightbot/roro2", response_class=PlainTextResponse) # For remapping to other commands
 async def nightbot_d20blackjack(request: Request,
                                 cmd: str = None,
                                 twitch_channel: str = Depends(validate_nightbot_channel),
@@ -177,5 +210,5 @@ async def _query_leaderboard(search: Optional[str], cat: str, cmd: Optional[str]
     if args and not args[0]:
         args = []
     suffix = get_user_specific_suffix(twitch_user)
-    output = await leaderboard.handle(channel=channel, category=cat, args=args, suffix=suffix)
+    output = await roro_lb.handle(channel=channel, category=cat, args=args, suffix=suffix)
     return create_response(output)

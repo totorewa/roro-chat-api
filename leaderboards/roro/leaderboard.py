@@ -216,7 +216,7 @@ class ResponseFormatter:
         if self.search_type == SearchType.PLACE:
             return f"I can't find a player at #{self.search_term}. Hmmge"
         if self.search_type == SearchType.TOP:
-            return f"There's no one in the top {self.search_term}. Susge"
+            return f"There's no one in the {self.search_term}. Susge"
         if self.search_type == SearchType.NAME:
             return f"Sorry, I don't know who {self.search_term} is. smh"
         return f"Something went wrong. smh"
@@ -246,7 +246,7 @@ class ResponseFormatter:
         return ", ".join(players[:-1]) + " & " + players[-1]
 
 
-class LeaderboardCommandHandler:
+class RoroLeaderboardCommandHandler:
     def __init__(self, api: LeaderboardAPI = None, cache: BoardsCache = None):
         self._api = api or LeaderboardAPI(RoroMcsrConfig())
         self._boards = cache or BoardsCache(self._api)
