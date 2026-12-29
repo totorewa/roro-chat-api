@@ -5,14 +5,18 @@ FROM python:3.13-alpine
 WORKDIR /app
 
 # Copy requirements first to leverage Docker cache
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
 
 # Copy application files
 COPY . .
 
+# Run as a normal user, who can only write to config and data
+RUN adduser -D -H -u 10001 app && mkdir -p config data/gamestates && chown -R app config data
+USER app
+
 # Expose the port
-EXPOSE 80
+EXPOSE 8080
 
 # Run the API
-ENTRYPOINT ["fastapi", "run", "main.py", "--port", "80"]
+ENTRYPOINT ["fastapi", "run", "main.py", "--port", "8080"]

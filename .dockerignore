@@ -5,3 +5,6 @@ compose.yml
 Dockerfile
 config/
 data/
+.git
+.github
+.idea
